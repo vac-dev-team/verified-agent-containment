@@ -53,7 +53,7 @@ ollama pull qwen2.5:7b-instruct
 **Option B: Ollama on Windows** (uses the Windows GPU directly):
 - With mirrored networking (`networkingMode=mirrored` under `[wsl2]` in `%UserProfile%\.wslconfig`, then `wsl --shutdown`), `127.0.0.1:11434` inside WSL2 reaches Windows. Use the same endpoint as option A.
 - Without mirrored networking, Ollama has to listen on an address WSL2 can reach. Ollama's API has no authentication, so never leave it on `0.0.0.0` with your firewall open:
-  1. Set `OLLAMA_HOST` to the Windows address on the WSL virtual adapter. That is the gateway in `ip route show default` inside WSL2, for example `OLLAMA_HOST=172.20.80.1`.
+  1. Set `OLLAMA_HOST` to the Windows address on the WSL virtual adapter. That is the gateway in `ip route show default` inside WSL2, for example `OLLAMA_HOST=<gateway-address>`.
   2. Or, if you must bind `0.0.0.0`, add an inbound Windows Firewall rule for port 11434 that allows only the WSL subnet.
   3. Put that IP literal in the policy. The gateway refuses host *names* that resolve to private addresses, but accepts private IP literals you list.
 
