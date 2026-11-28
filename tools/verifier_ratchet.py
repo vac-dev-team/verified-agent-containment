@@ -10,7 +10,7 @@ always fine. A renamed test counts as one removed and one added. A name in the
 waivers file may be a glob, such as a whole deleted test file.
 
 The waivers file is waivers/verified-agent-containment.toml in the
-organization's .github repository, next to the required check that runs this.
+organization's judge repository, next to the required check that runs this.
 Agents do not edit that repository, so a change cannot waive its own removal.
 Nothing in this repository is read for waivers. Without --waivers, no removal
 is waived.

@@ -70,7 +70,7 @@ class EvalDiff(unittest.TestCase):
     def test_no_waivers_file_in_this_repository(self):
         root = Path(__file__).resolve().parents[1]
         for name in ("evals/agentdojo/expected-differences.toml", "ci/verifier-removals.toml", "waivers"):
-            self.assertFalse((root / name).exists(), f"{name}: waivers live in the organization's .github repository")
+            self.assertFalse((root / name).exists(), f"{name}: waivers live in the organization's judge repository")
 
     def test_the_old_flag_still_reads_the_waivers(self):
         a, b = self.run_dirs([case("workspace.u0.i0")], [case("workspace.u0.i0", gate="refused", outcome="blocked")])

@@ -18,11 +18,11 @@ scripts/factory.sh kani       # scripts/kani.sh, the Kani proofs of admission, i
 
 ## Pull requests
 
-`main` is squash-only with linear history. The required `check` workflow, kept in the organization's `.github` repository, runs `scripts/check.sh` and the Lean recheck on every pull request, each in its own pinned image.
+`main` is squash-only with linear history. The required `check` workflow, kept in the organization's `judge` repository, runs `scripts/check.sh` and the Lean recheck on every pull request, each in its own pinned image.
 
 ### Waivers
 
-Two checks can be waived, and only by the owner. The required check runs `main`'s copy of `tools/verifier_ratchet.py`, which refuses a pull request that removes a check, law, mutant, Kani harness, test or scenario. When a pull request adds an AgentDojo run folder, it also runs `main`'s `tools/eval_diff.py` against the run `scripts/outer-loop.sh` names as its baseline, which refuses any group of differences. A waiver is an entry in `waivers/verified-agent-containment.toml` in the organization's `.github` repository: `[[removed]]` (kind, name, reason) for the ratchet and `[[expected]]` (suite, stage, before, after, reason) for the comparison. Agents do not edit that repository, so no pull request can waive its own refusal. The nightly outer loop reads the same file.
+Two checks can be waived, and only by the owner. The required check runs `main`'s copy of `tools/verifier_ratchet.py`, which refuses a pull request that removes a check, law, mutant, Kani harness, test or scenario. When a pull request adds an AgentDojo run folder, it also runs `main`'s `tools/eval_diff.py` against the run `scripts/outer-loop.sh` names as its baseline, which refuses any group of differences. A waiver is an entry in `waivers/verified-agent-containment.toml` in the organization's `judge` repository: `[[removed]]` (kind, name, reason) for the ratchet and `[[expected]]` (suite, stage, before, after, reason) for the comparison. Agents do not edit that repository, so no pull request can waive its own refusal. The nightly outer loop reads the same file.
 
 The claims in [`claims.toml`](../claims.toml) are frozen at tag `pre-factory`; see [`evidence-rules.md`](evidence-rules.md).
 

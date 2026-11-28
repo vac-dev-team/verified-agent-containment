@@ -11,7 +11,7 @@ not the cases, are what to look at.
 A difference that is meant (a policy made finer on purpose, say) is listed,
 with the reason, under [[expected]] in the waivers file, and does not fail the
 comparison. Every other group does. The waivers file is
-waivers/verified-agent-containment.toml in the organization's .github
+waivers/verified-agent-containment.toml in the organization's judge
 repository, which agents do not edit; nothing in this repository is read for
 waivers. Without --waivers, every group is new.
 
