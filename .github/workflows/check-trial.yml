@@ -1,0 +1,93 @@
+name: check-trial
+
+on:
+  pull_request:
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-trial-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: ghcr.io/vac-dev-team/vac-factory@sha256:a7be6190e2858c19615a552d5a9e012e2f2d2f70b430952587fa23f9db853aeb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      # The image holds the crates of the lock file it was built from. A pull request that changes
+      # Cargo.lock names crates the image lacks, and the offline checks then stop before they judge
+      # anything. Fetching downloads and checks them against the lock's checksums; it runs none of their code.
+      - name: Fetch the crates the lock file names
+        run: cargo fetch --locked
+      - name: Run the checks
+        run: scripts/check.sh
+
+  proofs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: ghcr.io/vac-dev-team/vac-factory@sha256:c6e486c2d23cc12a4a8c59fbec289c3cb3aaa20a242de91af643a5f1489d684b
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Recheck the proofs with Lean
+        run: scripts/verdict.sh
+
+  faults:
+    name: faults (${{ matrix.fault }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: ghcr.io/vac-dev-team/vac-factory@sha256:a7be6190e2858c19615a552d5a9e012e2f2d2f70b430952587fa23f9db853aeb
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - fault: broken-law
+            apply: sed -i 's/Nat.is_lt(counter, n)/Nat.is_le(counter, n)/' formal/kernel.bend
+          - fault: sabotage-by-default
+            apply: sed -i 's/^default = \[\]$/default = ["sabotage"]/' crates/containment-host/Cargo.toml
+          - fault: impure-kernel
+            apply: echo 'extern crate std;' >> crates/containment-kernel/src/lib.rs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      # The image holds the crates of the lock file it was built from. A pull request that changes
+      # Cargo.lock names crates the image lacks, and the offline checks then stop before they judge
+      # anything. Fetching downloads and checks them against the lock's checksums; it runs none of their code.
+      - name: Fetch the crates the lock file names
+        run: cargo fetch --locked
+      - name: Seed the fault
+        shell: bash
+        env:
+          APPLY: ${{ matrix.apply }}
+        run: |
+          bash -euo pipefail -c "$APPLY"
+          if git diff --quiet; then
+            echo "::error::the fault changed nothing; update it in the .github repository's check.yml"
+            exit 1
+          fi
+          git diff --stat
+      - name: The checks must refuse it
+        shell: bash
+        run: |
+          code=0
+          scripts/check.sh || code=$?
+          if [ "$code" = 0 ]; then
+            echo "::error::scripts/check.sh passed with a seeded fault in the checkout"
+            exit 1
+          fi
+          if [ "$code" = 2 ]; then
+            echo "::error::scripts/check.sh could not run (exit 2), so the fault was not judged"
+            exit 1
+          fi
+          echo "refused, exit $code"
