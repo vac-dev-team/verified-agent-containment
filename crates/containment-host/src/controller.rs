@@ -167,7 +167,7 @@ impl Shared {
             }
             guard.1 += 1;
         }
-        let _ = writeln!(guard.0, "{line}");
+        let _ = append_line(&mut guard.0, &line);
     }
 
     fn now_ms(&self) -> u64 {
@@ -263,7 +263,7 @@ impl Shared {
         } else {
             crate::kernel_trace::kernel_line(seq, self.config, before, event, result)
         };
-        let _ = writeln!(guard.0, "{line}");
+        let _ = append_line(&mut guard.0, &line.to_string());
     }
 
     /// Whether the gateway may grant anything now. Called with the control lock held.
