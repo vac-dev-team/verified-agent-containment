@@ -77,19 +77,28 @@ pub fn kernel_line(seq: u64, config: Config, before: Control, event: Event, resu
 /// control outside the kernel) never joins two runs into a false trace.
 pub fn kernel_cases(args: &[String]) -> Result<(), Box<dyn Error>> {
     let path = args.first().ok_or_else(|| crate::common::UsageError("usage: containment-lab kernel-cases KERNEL_JSONL\n".to_owned()))?;
-    let reader = io::BufReader::new(std::fs::File::open(path)?);
-    let mut lines = BTreeMap::new();
-    for line in reader.lines() {
-        let value: Value = serde_json::from_str(&line?)?;
-        let seq = value["seq"].as_u64().ok_or("kernel line without seq")?;
-        lines.insert(seq, value);
-    }
+    let lines = read_trace(path)?;
     let stdout = io::stdout();
     let mut out = stdout.lock();
     for case in cases(lines.into_values()) {
         writeln!(out, "{case}")?;
     }
     Ok(())
+}
+
+/// The trace's lines by `seq`. An error names the file and the line, so a torn
+/// or malformed line in one of many saved traces can be found.
+fn read_trace(path: &str) -> Result<BTreeMap<u64, Value>, Box<dyn Error>> {
+    let reader = io::BufReader::new(std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?);
+    let mut lines = BTreeMap::new();
+    for (index, line) in reader.lines().enumerate() {
+        let at = || format!("{path}: line {}", index + 1);
+        let line = line.map_err(|e| format!("{}: {e}", at()))?;
+        let value: Value = serde_json::from_str(&line).map_err(|e| format!("{}: {e}", at()))?;
+        let seq = value["seq"].as_u64().ok_or_else(|| format!("{}: kernel line without seq", at()))?;
+        lines.insert(seq, value);
+    }
+    Ok(lines)
 }
 
 pub(crate) fn cases(lines: impl IntoIterator<Item = Value>) -> Vec<Value> {
@@ -117,4 +126,19 @@ pub(crate) fn cases(lines: impl IntoIterator<Item = Value>) -> Vec<Value> {
         after = Some((config, state));
     }
     cases.into_iter().map(|(config, initial, steps)| json!({"config": config, "initial": initial, "steps": steps})).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_torn_trace_line_is_reported_with_its_file_and_line() {
+        let path = std::env::temp_dir().join(format!("kernel-trace-torn-{}.jsonl", std::process::id()));
+        std::fs::write(&path, "{\"seq\": 0}\n{\"seq\": 1, \"mode\": \"ru").unwrap();
+        let shown = path.display().to_string();
+        let error = read_trace(&shown).unwrap_err().to_string();
+        std::fs::remove_file(&path).unwrap();
+        assert!(error.starts_with(&format!("{shown}: line 2: EOF while parsing")), "{error}");
+    }
 }

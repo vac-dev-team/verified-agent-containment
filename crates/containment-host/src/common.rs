@@ -194,9 +194,38 @@ pub fn write_replace(path: &std::path::Path, contents: &[u8]) -> std::io::Result
     result
 }
 
+/// Appends one JSONL line with a single write. `writeln!(file, "{value}")` on a
+/// `File` writes each piece of the formatting separately (for a JSON value, each
+/// token), so a process that ends mid-line leaves a torn line that no reader of
+/// the log can parse. One write of the whole line leaves it whole or absent.
+pub fn append_line(out: &mut impl Write, line: &str) -> io::Result<()> {
+    let mut whole = String::with_capacity(line.len() + 1);
+    whole.push_str(line);
+    whole.push('\n');
+    out.write_all(whole.as_bytes())
+}
+
 #[cfg(test)]
 mod cli_tests {
     use super::*;
+
+    #[test]
+    fn a_log_line_goes_out_in_one_write() {
+        struct Writes(Vec<Vec<u8>>);
+        impl Write for Writes {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                self.0.push(buf.to_vec());
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let line = json!({"seq": 7, "before": {"mode": "run"}, "actions": ["a", "b"]}).to_string();
+        let mut writes = Writes(Vec::new());
+        append_line(&mut writes, &line).unwrap();
+        assert_eq!(writes.0, vec![format!("{line}\n").into_bytes()]);
+    }
 
     #[test]
     fn terminal_escapes_are_shown_not_run() {
