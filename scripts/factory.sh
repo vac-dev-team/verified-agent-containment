@@ -10,13 +10,14 @@ while IFS= read -r pin; do pins+=(--build-arg "$pin"); done < <(grep -E '^[A-Z0-
 if [ -n "${FACTORY_BASE_IMAGE:-}" ]; then pins+=(--build-arg "FACTORY_BASE_IMAGE=$FACTORY_BASE_IMAGE"); fi
 
 usage() {
-  echo "usage: scripts/factory.sh build [image...] | shell | check [check.sh options] | verdict | page | kani [kani.sh options] | lab [repeat] | replay [kernel.jsonl...]" >&2
+  echo "usage: scripts/factory.sh build [image...] | shell | check [check.sh options] | verdict | page | kani [kani.sh options] | reset-model [OUTPUT.json] | lab [repeat] | replay [kernel.jsonl...]" >&2
   echo "  build    build the named images, or check, proofs, kani, dev and page, from ci/factory.Dockerfile" >&2
   echo "  shell    open a shell in the dev image with this checkout mounted at /work" >&2
   echo "  check    run scripts/check.sh in the check image" >&2
   echo "  verdict  run scripts/verdict.sh (the Lean recheck) in the proofs image" >&2
   echo "  page     run scripts/page-check.sh (build the simulator page to target/page/ and drive it) in the page image, with no network" >&2
   echo "  kani     run scripts/kani.sh (the Kani proofs of admission) in the kani image, with no network" >&2
+  echo "  reset-model  run tools/tla_reset_check.sh (the TLA+ model of the reset handoff) in the check image, with no network" >&2
   echo "  lab      run the root attack and live suites in a privileged container" >&2
   echo "           only on a disposable machine: set FACTORY_LAB_DISPOSABLE=1 to confirm" >&2
   echo "           FACTORY_LAB_OUT=<dir> keeps the results in <dir>; FACTORY_LAB_IMAGE_ID=<file> records the image id" >&2
@@ -71,6 +72,11 @@ case "${1:-}" in
     shift
     build kani
     exec "$engine" run --rm --network=none -e CARGO_NET_OFFLINE=true "${mounts[@]}" "$image:kani" scripts/kani.sh "$@"
+    ;;
+  reset-model)
+    shift
+    build check
+    exec "$engine" run --rm --network=none "${mounts[@]}" "$image:check" tools/tla_reset_check.sh "$@"
     ;;
   lab)
     if [ "${FACTORY_LAB_DISPOSABLE:-}" != "1" ]; then

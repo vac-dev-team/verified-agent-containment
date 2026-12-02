@@ -154,6 +154,15 @@ pub(super) fn reconcile_record(outstanding: &mut bool, enforced: Enforced, held:
     }
 }
 
+/// Whether a rebuild requested to replace generation `replace` still has work
+/// to do, given the `installed` generation. A request is served once a later
+/// generation is installed; building again would start a second sandbox and
+/// leave the one just installed running, outside the generation the enforcer
+/// freezes and kills (formal/host/ResetHandoff.tla, OnlyTheCurrentGenerationRuns).
+pub(super) fn rebuild_needed(installed: u64, replace: u64) -> bool {
+    installed <= replace
+}
+
 pub(super) fn enable_limits(parent: &Path) -> Vec<&'static str> {
     let Some(root) = parent.parent() else { return Vec::new() };
     let mut enabled = Vec::new();
@@ -225,6 +234,15 @@ mod tests {
         owed = true;
         assert_eq!(reconcile_record(&mut owed, Enforced::default(), true), None, "thawed since");
         assert!(!owed);
+    }
+
+    /// A retried rebuild request for a generation already replaced builds
+    /// nothing; one for the installed generation builds.
+    #[test]
+    fn a_served_rebuild_request_builds_nothing() {
+        assert!(rebuild_needed(1, 1), "generation 1 is still installed");
+        assert!(!rebuild_needed(2, 1), "generation 1 was already replaced by 2");
+        assert!(!rebuild_needed(3, 1));
     }
 
     /// Only an explicit `0` or `1` line confirms; a missing or garbled one does not.

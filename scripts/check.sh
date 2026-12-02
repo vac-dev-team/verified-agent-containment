@@ -47,6 +47,7 @@ scripts/build-wasm.sh
 node tools/wasm_check.mjs target/wasm32-unknown-unknown/release/containment_wasm.wasm target/generated/differential.jsonl | tee "$out/wasm-differential.json"
 uv run tools/mutation_check.py target/generated/kernel.mjs "$out/mutation-check.json"
 tools/tla_check.sh "$out/tla-check.json"
+tools/tla_reset_check.sh "$out/tla-reset-check.json"
 
 uv run python -m unittest discover -s tools -p 'test_*.py'
 echo "check: all checks passed; results in $out/"
