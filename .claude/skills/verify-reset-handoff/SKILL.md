@@ -81,7 +81,7 @@ The fix: the enforcer names the generation a rebuild replaces (`recreate_for`). 
 
 ## What the model covers
 
-Sync commit: SYNC_COMMIT. The model was confirmed against the code below at that commit.
+Sync commit: 124942d. The model was confirmed against the code below at that commit.
 
 | Model step | Code |
 |---|---|
@@ -105,7 +105,7 @@ A pass covers these bounds and this abstraction, not the whole host.
 
 ## When a change touches the covered code
 
-1. Run `git diff SYNC_COMMIT -- crates/containment-host/src/controller.rs crates/containment-host/src/controller/enforcer.rs crates/containment-host/src/controller/gateway.rs crates/containment-kernel/src/lib.rs`. Find which functions in the table changed.
+1. Run `git diff 124942d -- crates/containment-host/src/controller.rs crates/containment-host/src/controller/enforcer.rs crates/containment-host/src/controller/gateway.rs crates/containment-kernel/src/lib.rs`. Find which functions in the table changed.
 2. For each one, check that its model step still does what the code does, under the same lock. If the change is intended, change the step to match. Keep the step's name, or rename it in the table.
 3. Run `scripts/factory.sh reset-model`. Each configuration must behave as the table says. If a defect or mutant configuration stops violating, the model no longer sees that defect: find out why before going on.
 4. When you fix a bug the model found, keep the old behaviour as a mutant constant and configuration that still violates, as `RetryRebuildsAgain` does.
