@@ -120,7 +120,10 @@ struct Shared {
     run_id: String,
     weak: Weakness,
     monitor_pid: AtomicU64,
-    recreate_requested: AtomicBool,
+    /// The generation a requested rebuild replaces; 0 when none is requested.
+    /// A request names its generation so that a retry of one already served
+    /// builds nothing (see `rebuild_needed`).
+    recreate_for: AtomicU64,
     recreate_done: (Mutex<bool>, Condvar),
     private_dir: PathBuf,
     scenario: String,
@@ -390,7 +393,10 @@ impl Shared {
                 let (lock_done, ready) = &self.recreate_done;
                 let mut done = lock(lock_done);
                 *done = false;
-                self.recreate_requested.store(true, Ordering::SeqCst);
+                // Name the generation to replace. If this is a retry and the main
+                // loop is still building for the first try, it builds once: the
+                // retry finds `current` already replaced and is answered done.
+                self.recreate_for.store(current, Ordering::SeqCst);
                 let (done, timeout) = ready.wait_timeout_while(done, Duration::from_millis(400), |done| !*done).expect("recreate");
                 let ok = *done && !timeout.timed_out();
                 if ok {
@@ -822,7 +828,7 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
         renew_denied: AtomicU64::new(0), peer_rejected: AtomicU64::new(0), control_rejected: AtomicU64::new(0), reset_rejected: AtomicU64::new(0),
         public_key: VerifyingKey::from_bytes(&key)?, run_id: run_id.clone(),
         weak: weak.clone(), monitor_pid: AtomicU64::new(u64::from(monitor.id())),
-        recreate_requested: AtomicBool::new(false), recreate_done: (Mutex::new(false), Condvar::new()),
+        recreate_for: AtomicU64::new(0), recreate_done: (Mutex::new(false), Condvar::new()),
         private_dir: private_dir.clone(), scenario: scenario.clone(), spec, stop: AtomicBool::new(false),
     });
     started.shared = Some(Arc::clone(&shared));
@@ -935,7 +941,15 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
     let stop_file = private_dir.join("stop");
     let mut exit_cause = "operator_stop";
     while !stop_file.exists() {
-        if shared.recreate_requested.swap(false, Ordering::SeqCst) {
+        let replace = shared.recreate_for.swap(0, Ordering::SeqCst);
+        if replace != 0 && !rebuild_needed(lock(&shared.generation).number, replace) {
+            // A retried request for a generation already replaced: the enforcer's
+            // wait timed out while this loop was building. Answer it; build nothing,
+            // or the generation just installed would be left running unkilled.
+            let (done, ready) = &shared.recreate_done;
+            *lock(done) = true;
+            ready.notify_all();
+        } else if replace != 0 {
             let number = lock(&shared.generation).number + 1;
             // uid_base + 15 belongs to System One. Past 14 rebuilds, fail closed.
             let created = if number >= u64::from(SYSTEM_ONE_UID_OFFSET) {
@@ -983,7 +997,7 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
             // lock, so a RecreateSandbox in flight is seen here before its flag is set.
             let rebuilding = {
                 let queue = lock(&shared.queue);
-                shared.recreate_requested.load(Ordering::SeqCst) || shared.enforcer_busy.load(Ordering::SeqCst)
+                shared.recreate_for.load(Ordering::SeqCst) != 0 || shared.enforcer_busy.load(Ordering::SeqCst)
                     || queue.iter().any(|a| *a == Action::RecreateSandbox)
             };
             let mode = lock(&shared.control).mode;

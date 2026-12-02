@@ -13,14 +13,17 @@ report="${1:-target/verify/tla-reset-check.json}"
 jar="${TLA2TOOLS:-/opt/tla/tla2tools.jar}"
 [ -f "$jar" ] || { echo "tla_reset_check: $jar not found; set TLA2TOOLS" >&2; exit 2; }
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
-# config:expected. The two any-timing configurations are the promise for the
-# code as it is; the fast-rebuild one is the same code when a rebuild finishes
-# inside the enforcer's 400 ms wait.
+# config:expected. The first three are the code as it is: any rebuild time
+# (all invariants, then the gateway's alone), and a rebuild that finishes inside
+# the enforcer's 400 ms wait. The rest must each violate their invariant.
 runs=(
   ResetHandoff:pass
-  ResetHandoffOrphanGrant:pass
+  ResetHandoffGateway:pass
   ResetHandoffFastRebuild:pass
+  ResetHandoffRetryRebuilds:OnlyTheCurrentGenerationRuns
+  ResetHandoffRetryRebuildsGateway:GrantsGoToTheUidInForce
   ResetHandoffLive:NoRebuiltSandboxIsGranted
+  ResetHandoffLiveSlow:NoRebuiltSandboxIsGranted
   ResetHandoffSingleFlag:NoGrantBeforeResetFinished
   ResetHandoffStaleGeneration:NoGrantBeforeResetFinished
   ResetHandoffNoEmptyCheck:OnlyTheCurrentGenerationRuns
