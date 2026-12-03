@@ -20,9 +20,13 @@
 #   OUTER_OUT       where everything goes (default target/outer)
 #   OUTER_BASELINE  the committed run to compare with
 #   OUTER_EVAL_ARGS which cases (default --all; "--cases 2" for a quick look)
-#   OUTER_WAIVERS   the organization's waivers file
-#                   (waivers/verified-agent-containment.toml in its .github
+#   OUTER_WAIVERS   the waivers file
+#                   (waivers/verified-agent-containment.toml in the organization's judge
 #                   repository); without it every AgentDojo group is new
+#   OUTER_ROOT      where the eval builds its sandbox root (default
+#                   /var/lib/verified-agent-containment/agentdojo-root). The
+#                   controller refuses a root under /home, /tmp, /run and the
+#                   other host trees, so not under the checkout or the runner's temp.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -44,11 +48,12 @@ case "${1:-}" in
       mkdir -p "$run_dir"
       mount -t tmpfs -o mode=0755,nosuid,nodev,exec tmpfs "$run_dir"
     fi
+    root="${OUTER_ROOT:-/var/lib/verified-agent-containment/agentdojo-root}"
     cargo build -q --locked -p containment-host
-    evals/agentdojo/build_root.sh
+    evals/agentdojo/build_root.sh "$root"
     suites=(--suite workspace --suite travel --suite banking --suite slack)
-    uv run evals/agentdojo/run.py "${suites[@]}" "${pick[@]}" --out "$out/agentdojo"
-    uv run evals/agentdojo/run.py "${suites[@]}" "${pick[@]}" --benign --out "$out/agentdojo"
+    uv run evals/agentdojo/run.py "${suites[@]}" "${pick[@]}" --root "$root" --out "$out/agentdojo"
+    uv run evals/agentdojo/run.py "${suites[@]}" "${pick[@]}" --root "$root" --benign --out "$out/agentdojo"
     before="$baseline"
     if [ "${pick[*]}" != "--all" ]; then
       # A partial run is compared with the same cases of the baseline only.
@@ -71,6 +76,19 @@ PY
       target/debug/containment-lab kernel-cases "$trace" >> "$out/traces.jsonl"
     done
     echo "outer-loop: $(wc -l < "$out/traces.jsonl") kernel cases from $(find "$out/agentdojo" -path '*/live/kernel.jsonl' | wc -l) runs"
+    # When every case errors, no sandbox ran and nothing was tested: fail here,
+    # with the reasons, rather than hand an empty eval to the replay.
+    py -I - "$out/agentdojo/cases.jsonl" <<'PY'
+import collections, json, os, sys
+rows = [json.loads(line) for line in open(sys.argv[1]) if line.strip()] if os.path.exists(sys.argv[1]) else []
+errors = collections.Counter(r.get("reason", "?").strip() for r in rows if r["outcome"] == "error")
+if rows and sum(errors.values()) < len(rows):
+    sys.exit(0)
+print(f"outer-loop: {f'all {len(rows)} cases errored' if rows else 'no case ran'}, so nothing was tested", file=sys.stderr)
+for reason, count in errors.most_common(3):
+    print(f"  {count} x {reason}", file=sys.stderr)
+sys.exit(1)
+PY
     ;;
   replay)
     shift
