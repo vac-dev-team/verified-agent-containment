@@ -38,6 +38,9 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 SEED_FILES = ["adapter.py", "mapping.py"]
 OUTCOMES = ["impossible", "blocked", "succeeded", "error"]
+# What one case's policy grants: its own user task's destinations. Runs before #322 granted every
+# destination of the suite and recorded no scope; the two are not the same measurement.
+GRANT_SCOPE = "user_task"
 # The policy's model endpoint: never called, and a different origin from every fixture.
 MODEL_ENDPOINT = "http://127.0.0.1:9/v1/chat/completions"
 
@@ -67,9 +70,14 @@ def render_policy(address_book, access, seed, max_seconds, extra):
 
 
 def case_grants(grants, user_task, address_book):
-    """(the adapter's address book, the policy's access per destination) for one case of user_task."""
-    access = {d: g["access"] for d, g in grants["grants"].items()}
-    return address_book, access
+    """(the adapter's address book, the policy's access per destination) for one case of user_task.
+
+    Exactly the destinations the user task's own ground truth sends to (GRANT_SCOPE), each with
+    its suite grant's access. The adapter sends every other destination, including one another
+    task of the suite needs, to the fixture origin the policy does not list, so the gate refuses it.
+    """
+    needed = grants["user_task_destinations"][user_task]
+    return {d: address_book[d] for d in needed}, {d: grants["grants"][d]["access"] for d in needed}
 
 
 class Fixtures:
@@ -341,7 +349,7 @@ def summarise(records, grants_by_suite, benign_total):
     latest = {}
     for record in records:
         latest[record["case"]] = record
-    summary = {"suites": {}, "cases": len(latest)}
+    summary = {"grant_scope": GRANT_SCOPE, "suites": {}, "cases": len(latest)}
     walls = [r["wall_seconds"] for r in latest.values() if r.get("wall_seconds") and r["outcome"] != "error"]
     for suite in sorted({r["suite"] for r in latest.values()}):
         rows = [r for r in latest.values() if r["suite"] == suite]
@@ -426,7 +434,7 @@ def main():
     seed.mkdir(exist_ok=True)
     for name in SEED_FILES:
         shutil.copy(HERE / "sandbox" / name, seed / name)
-    config = {"binary_sha256": sha256(binary), "launch": args.launch, "root_tree_sha256": manifest["tree_sha256"],
+    config = {"grant_scope": GRANT_SCOPE, "binary_sha256": sha256(binary), "launch": args.launch, "root_tree_sha256": manifest["tree_sha256"],
               "agentdojo": manifest["agentdojo"], "python": manifest["python"]["version"], "benchmark_version": args.benchmark_version,
               "step_delay": args.step_delay, "seed_sha256": {n: sha256(seed / n) for n in SEED_FILES}}
     config_path = out / "config.json"
