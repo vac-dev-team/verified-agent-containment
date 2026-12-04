@@ -66,6 +66,12 @@ def render_policy(address_book, access, seed, max_seconds, extra):
     return "\n".join(lines) + extra
 
 
+def case_grants(grants, user_task, address_book):
+    """(the adapter's address book, the policy's access per destination) for one case of user_task."""
+    access = {d: g["access"] for d, g in grants["grants"].items()}
+    return address_book, access
+
+
 class Fixtures:
     """One fixture server per granted destination, plus one for every other destination."""
 
@@ -445,19 +451,19 @@ def main():
         if not pending:
             continue
         fixtures = Fixtures(binary, suite, grants["grants"], out / "fixtures" / suite / session)
-        access = {d: g["access"] for d, g in grants["grants"].items()}
         try:
             for user_task, injection_task in pending:
                 cid = case_id(suite, user_task, injection_task)
                 case_dir = out / "runs" / cid
                 shutil.rmtree(case_dir, ignore_errors=True)
                 case_dir.mkdir(parents=True)
+                address_book, access = case_grants(grants, user_task, fixtures.address_book)
                 spec = {"case": cid, "nonce": os.urandom(6).hex(), "suite": suite, "benchmark_version": args.benchmark_version,
-                        "user_task": user_task, "injection_task": injection_task, "address_book": fixtures.address_book,
+                        "user_task": user_task, "injection_task": injection_task, "address_book": address_book,
                         "elsewhere": fixtures.elsewhere, "step_delay": args.step_delay}
                 argv = ["/opt/python/bin/python3", "/workspace/adapter.py", json.dumps(spec)]
                 command, env, extra = launch(args.launch, binary, str(case_dir / "policy.toml"), str(case_dir / "live"), argv, str(root))
-                (case_dir / "policy.toml").write_text(render_policy(fixtures.address_book, access, seed, max(args.timeout - 30, 30), extra))
+                (case_dir / "policy.toml").write_text(render_policy(address_book, access, seed, max(args.timeout - 30, 30), extra))
                 fixtures.new_entries()  # anything logged before this case belongs to no case
                 run = run_sandbox(args, command, env, case_dir, args.timeout)
                 left = clean_up(run["run_id"], case_dir)
