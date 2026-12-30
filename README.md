@@ -1,3 +1,6 @@
+NOTE: I WOULD NOT UNDER ANY CIRCUMSTANCES RECOMMEND THAT THIS BE TREATED AS ANYTHING MORE THAN A TOY OR RECOMMEND IT BE USED AS IS
+
+
 # Verified Agent Containment
 
 A research prototype for a sandbox controller that enforces hard boundaries around an AI agent, revoking its authority whenever its lease expires, a hard rule fires, or enforcement cannot be confirmed.
