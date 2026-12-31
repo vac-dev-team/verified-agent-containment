@@ -21,8 +21,9 @@ fail=0
 for cfg in "${configs[@]}"; do
   out="$work/$cfg.out"
   set +e
-  java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers auto -deadlock -config "formal/host/$cfg.cfg" \
-    -metadir "$work/meta-$cfg" formal/host/HostModel.tla >"$out" 2>&1
+  # TLC runs from the spec's folder with bare names: on Windows it cannot find a spec named with '/'.
+  (cd formal/host && java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers auto -deadlock -config "$cfg.cfg" \
+    -metadir "$work/meta-$cfg" HostModel.tla) >"$out" 2>&1
   code=$?
   set -e
   violated="$(grep -oE 'Invariant [A-Za-z]+ is violated' "$out" | awk '{print $2}' | head -1 || true)"
