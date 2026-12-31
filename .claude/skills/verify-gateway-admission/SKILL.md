@@ -84,13 +84,15 @@ Coverage record. Each harness runs exactly this product code:
 | | `crates/containment-host/src/controller/weakness.rs`, `controller.rs` | `Weakness` in the default build, `lock` |
 | | `crates/containment-kernel/src/lib.rs` | `authorize`, `effective_time` |
 
-**Sync commit: the commit on `main` whose subject starts "Prove the gateway's admission
-decision with Kani".** The pull request was squash-merged, so that one commit holds the
-harnesses and the code they were confirmed against. At it, `scripts/kani.sh` and
-`scripts/kani.sh mutants` both passed. To see whether the covered code has changed since:
+**Sync commit: the commit on `main` whose subject starts "Read waivers from the
+organization's judge repository" (#310).** At it, `scripts/kani.sh` verified every harness
+and `scripts/kani.sh mutants` caught 20 of 20. Since the harnesses were added ("Prove the
+gateway's admission decision with Kani", #259), the covered files changed only in
+formatting, the kernel's lint attributes and `controller.rs` outside `lock`. To see whether
+the covered code has changed since:
 
 ```bash
-sync=$(git log -1 --format=%H --grep="^Prove the gateway's admission decision with Kani" origin/main)
+sync=$(git log -1 --format=%H --grep="^Read waivers from the organization's judge repository" origin/main)
 git diff --stat "$sync" -- crates/containment-host/src/controller/admission.rs \
   crates/containment-host/src/controller/gate.rs crates/containment-host/src/controller/weakness.rs \
   crates/containment-host/src/controller.rs crates/containment-kernel/src/lib.rs formal/kani
