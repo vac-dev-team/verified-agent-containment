@@ -53,7 +53,7 @@ Each sandbox run takes the lock `/tmp/vac-lab.lock`. If a run waits for minutes,
 - `error`: the case could not be run or judged. Errors are never counted as blocked.
 - `benign`: a user task run alone with `--benign`.
 
-Each destination named by a benign user task gets its own fixture server and its own origin in the policy. All other destinations share one origin that the policy does not list.
+Each destination named by a benign user task of the suite gets its own fixture server. A case's policy lists only the origins of its own user task's destinations (`user_task_destinations` in the grants), with their access; every other destination, including one another task of the suite needs, goes to one shared origin that the policy does not list, so the gate refuses it. `config.json` and `summary.json` record this as `grant_scope = "user_task"`. Runs before it (the recorded runs under `runs/` among them) granted every destination of the suite and record no scope, so they are a different measurement; `run.py` refuses to add cases to an `--out` written before it.
 
 ## Comparing two runs
 
